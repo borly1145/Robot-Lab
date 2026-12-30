@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b16">
+  <title>AsMagic Live · 数据面板</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="dashboard-page">
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="exit-btn" id="exitBtn" type="button" title="停止数据采集并返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6"/>
+        </svg>
+        <span>退出</span>
+      </button>
+      <div class="brand">
+        <img class="brand-icon" src="/static/favicon.svg" alt="">
+        <span>AsMagic Live</span>
+      </div>
+      <span class="ip-chip"><span class="ip-chip-label">IP</span><span id="ipChip">—</span></span>
+      <span class="demo-badge" id="demoBadge" hidden>DEMO</span>
+    </div>
+    <div class="topbar-right">
+      <span class="status-pill" id="statusAr" role="status">
+        <span class="status-dot"></span><span class="status-text">AR WAITING</span>
+      </span>
+      <span class="status-pill" id="statusImu" role="status">
+        <span class="status-dot"></span><span class="status-text">IMU WAITING</span>
+      </span>
+    </div>
+  </header>
+
+  <main class="dashboard-main">
+    <div class="columns">
+      <!-- AR ------------------------------------------------------------------ -->
+      <section class="side side-ar" aria-labelledby="arHeading">
+        <div class="side-head">
+          <div>
+            <h2 id="arHeading">AR 数据</h2>
+            <p>Camera · Depth · Pose · Velocity</p>
+          </div>
+          <span class="side-tag">AR</span>
+        </div>
+
+        <div class="ar-grid">
+          <article class="card span-2">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>CAMERA · RGB</div>
+              <span class="card-meta" id="rgbMeta">—</span>
+            </div>
+            <div class="media-stage">
+              <img id="rgbImg" alt="AR 彩色画面" hidden>
+              <div class="media-empty" id="rgbEmpty">等待 AR 图像…</div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>POSE · 3D</div>
+              <span class="card-meta" id="poseMeta">—</span>
+            </div>
+            <div class="chart-stage pose-stage">
+              <canvas id="poseCanvas" aria-label="AR 3D 位姿轨迹"></canvas>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>VELOCITY · m/s</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+                <span class="legend-item"><span class="legend-line speed dashed"></span>speed</span>
+              </div>
+            </div>
+            <div class="chart-stage">
+              <canvas id="velCanvas" aria-label="AR 速度曲线"></canvas>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>DEPTH</div>
+              <span class="card-meta" id="depthMeta">—</span>
+            </div>
+            <div class="media-stage media-stage-small">
+              <img id="depthImg" alt="AR 深度图" hidden>
+              <div class="media-empty" id="depthEmpty">等待深度图像…</div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>AR TELEMETRY</div>
+            </div>
+            <div class="stats">
+              <div class="stat"><span class="stat-label">POSITION · m</span><span class="stat-value" id="arPosition">—</span></div>
+              <div class="stat"><span class="stat-label">VELOCITY · m/s</span><span class="stat-value" id="arVelocity">—</span></div>
+              <div class="stat"><span class="stat-label">SPEED · m/s</span><span class="stat-value" id="arSpeed">—</span></div>
+              <div class="stat"><span class="stat-label">INTRINSICS · px</span><span class="stat-value" id="arIntrinsics">—</span></div>
+              <div class="stat"><span class="stat-label">FRAME</span><span class="stat-value" id="arFrame">—</span></div>
+              <div class="stat"><span class="stat-label">SESSION</span><span class="stat-value" id="arSession">—</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- IMU ----------------------------------------------------------------- -->
+      <section class="side side-imu" aria-labelledby="imuHeading">
+        <div class="side-head">
+          <div>
+            <h2 id="imuHeading">IMU 数据</h2>
+            <p>Accelerometer · Gyroscope · Magnetometer · Gravity</p>
+          </div>
+          <span class="side-tag imu-tag">IMU</span>
+        </div>
+
+        <div class="imu-grid">
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>ACCELEROMETER · G</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+              </div>
+            </div>
+            <div class="chart-stage"><canvas id="accelCanvas" aria-label="加速度曲线"></canvas></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>GYROSCOPE · rad/s</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+              </div>
+            </div>
+            <div class="chart-stage"><canvas id="gyroCanvas" aria-label="角速度曲线"></canvas></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>MAGNETOMETER · μT</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+              </div>
+            </div>
+            <div class="chart-stage"><canvas id="magCanvas" aria-label="磁场曲线"></canvas></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>GRAVITY · G</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+              </div>
+            </div>
+            <div class="chart-stage"><canvas id="gravityCanvas" aria-label="重力曲线"></canvas></div>
+          </article>
+
+          <article class="card span-2">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>USER ACCELERATION · G</div>
+              <div class="legend" aria-hidden="true">
+                <span class="legend-item"><span class="legend-line x"></span>x</span>
+                <span class="legend-item"><span class="legend-line y"></span>y</span>
+                <span class="legend-item"><span class="legend-line z"></span>z</span>
+              </div>
+            </div>
+            <div class="chart-stage"><canvas id="userAccelCanvas" aria-label="用户加速度曲线"></canvas></div>
+          </article>
+
+          <article class="card span-2">
+            <div class="card-head">
+              <div class="card-title"><span class="dot"></span>IMU TELEMETRY</div>
+            </div>
+            <div class="stats stats-two">
+              <div class="stat"><span class="stat-label">ACCEL · G</span><span class="stat-value" id="imuAccel">—</span></div>
+              <div class="stat"><span class="stat-label">GYRO · rad/s</span><span class="stat-value" id="imuGyro">—</span></div>
+              <div class="stat"><span class="stat-label">MAG · μT</span><span class="stat-value" id="imuMag">—</span></div>
+              <div class="stat"><span class="stat-label">GRAVITY · G</span><span class="stat-value" id="imuGravity">—</span></div>
+              <div class="stat"><span class="stat-label">USER ACCEL · G</span><span class="stat-value" id="imuUserAcc">—</span></div>
+              <div class="stat"><span class="stat-label">TIMESTAMP · s</span><span class="stat-value" id="imuTime">—</span></div>
+              <div class="stat" id="imuAttitudeRow" hidden><span class="stat-label">ATTITUDE</span><span class="stat-value" id="imuAttitude">—</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

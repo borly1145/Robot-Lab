@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f6fb">
+  <meta name="description" content="MuJoCo 驱动的机械臂控制台：切换机械臂与夹爪、加载内嵌 3D 倾斜迷宫、调节关节、查看坐标、保存姿态；使用 asMagic AR Pose / 手部 / IMU 遥操作手臂与末端，并在右侧实时显示手机传感器数据。">
+  <title>Arm Console · 机械臂控制台</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon-arm.svg">
+  <link rel="stylesheet" href="/static/robot.css">
+  <link rel="stylesheet" href="/static/robot-light.css">
+  <script>
+    (function () {
+      var theme = "light";
+      try {
+        var saved = localStorage.getItem("armconsole.theme");
+        if (saved === "light" || saved === "dark") theme = saved;
+      } catch (error) { /* storage can be unavailable */ }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body class="arm-page">
+  <a class="skip-link" href="#controlList">跳到关节控制</a>
+  <div class="arm-backdrop" aria-hidden="true">
+    <span class="arm-glow glow-a"></span>
+    <span class="arm-glow glow-b"></span>
+    <span class="arm-grid"></span>
+  </div>
+
+  <header class="arm-topbar">
+    <a class="arm-brand" href="/" aria-label="返回 AsMagic Live 入口">
+      <span class="arm-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <rect x="3.5" y="3.5" width="41" height="41" rx="13" stroke="currentColor" stroke-opacity=".26"/>
+          <path d="M14 35V23l10-8 10 8v12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M24 15v9l6.5 3.7" stroke="#93c5fd" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="14" cy="23" r="2.2" fill="#0a1424" stroke="#7dd3fc" stroke-width="1.8"/>
+          <circle cx="24" cy="15" r="2.2" fill="#0a1424" stroke="#fbbf24" stroke-width="1.8"/>
+          <circle cx="34" cy="23" r="2.2" fill="#0a1424" stroke="#7dd3fc" stroke-width="1.8"/>
+          <circle cx="30.5" cy="27.7" r="2.2" fill="#0a1424" stroke="#a78bfa" stroke-width="1.8"/>
+        </svg>
+      </span>
+      <span class="arm-brand-copy">
+        <span class="arm-brand-title">ARM CONSOLE</span>
+        <span class="arm-brand-sub">MUJOCO ROBOT LAB</span>
+      </span>
+    </a>
+
+    <div class="arm-topbar-title">机械臂控制台</div>
+
+    <div class="arm-topbar-actions">
+      <button class="top-action" id="openPoseButton" type="button" data-drawer="poses" title="姿态库">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h12v15l-6-3.7-6 3.7v-15Z"/></svg>
+        <span>姿态库</span>
+      </button>
+      <button class="top-action" id="openTeleopButton" type="button" data-drawer="teleop" title="手机 AR Pose 与手部关节遥操作；检测到数据后自动接管">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="3.5" width="11" height="17" rx="2.4"/><path d="M10 17.3h4"/><path d="m9 8.8 2.6 1.8L9 12.4"/></svg>
+        <span>遥操作</span>
+        <i class="action-dot" id="teleopDot" aria-hidden="true"></i>
+      </button>
+      <button class="top-action" id="openCoordButton" type="button" data-drawer="coords" title="查看手臂与关节坐标">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.8"/><path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
+        <span>坐标</span>
+      </button>
+      <button class="top-action theme-toggle" id="themeToggle" type="button" title="切换到白天模式" aria-label="切换白天 / 夜间界面">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g class="theme-sun"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></g>
+          <g class="theme-moon"><path d="M20.3 14.6A8.4 8.4 0 0 1 9.4 3.7a6.9 6.9 0 1 0 10.9 10.9Z"/></g>
+        </svg>
+        <span id="themeLabel">夜间</span>
+      </button>
+      <span class="conn-chip" id="connChip" data-state="connecting" role="status" aria-live="polite">
+        <i aria-hidden="true"></i>
+        <span id="connLabel">连接中</span>
+      </span>
+    </div>
+  </header>
+
+  <section class="model-rail" aria-label="模型选择">
+    <div class="rail-intro">
+      <span class="eyebrow">ROBOT LIBRARY</span>
+      <strong>选择机械臂与末端</strong>
+      <small class="mono" id="railCount">—</small>
+    </div>
+    <div class="rail-scroll" id="modelRail"></div>
+  </section>
+
+  <main class="workspace">
+    <section class="stage" id="armStage" aria-label="三维机械臂视图">
+      <div class="viewport" id="viewport" data-state="loading" tabindex="0">
+        <canvas class="viewport-canvas" id="feed" role="img" aria-label="机械臂实时 MuJoCo 渲染" width="1280" height="960">机械臂实时三维视图</canvas>
+        <canvas class="maze-canvas" id="mazeCanvas" hidden aria-label="3D 倾斜迷宫"></canvas>
+        <div class="viewport-vignette" aria-hidden="true"></div>
+
+        <div class="viewport-headline">
+          <div class="stage-eyebrow">
+            <span id="stageCategory">MUJOCO</span>
+            <span aria-hidden="true">/</span>
+            <span class="mono" id="stageIndex">—</span>
+          </div>
+          <h1 id="stageName">正在连接机械臂</h1>
+          <p class="stage-tagline" id="stageTagline">MuJoCo 物理 · 实时渲染</p>
+          <p class="stage-lead" id="stageLead">选择上方模型，然后在右侧拖动关节滑块。</p>
+          <div class="stage-chips" id="stageChips"></div>
+          <div class="attachment-row" id="attachmentRow" hidden>
+            <label class="attachment-label" for="attachmentSelect">末端装配</label>
+            <div class="attachment-select-wrap">
+              <select class="attachment-select" id="attachmentSelect" aria-label="UR5e 末端执行器"></select>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="viewport-tools" aria-label="视角工具">
+          <button class="tool-button" id="cameraResetButton" type="button" title="恢复视角 (双击画面)" aria-label="恢复视角">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.35-5.65"/><path d="M4 4.5V9h4.5"/><circle cx="12" cy="12" r="2"/></svg>
+          </button>
+          <button class="tool-button" id="zoomInButton" type="button" title="放大" aria-label="放大">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button class="tool-button" id="zoomOutButton" type="button" title="缩小" aria-label="缩小">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button class="tool-button" id="fullscreenButton" type="button" title="全屏画布" aria-label="全屏画布">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+          </button>
+        </div>
+
+        <div class="viewport-status">
+          <div class="selection-chip" id="selectionChip" hidden>
+            <span class="selection-dot" aria-hidden="true"></span>
+            <span id="selectionPrefix">已选关节</span>
+            <b id="selectionLabel">—</b>
+          </div>
+          <button class="axes-legend" id="axesLegend" type="button" role="switch" aria-checked="true" aria-label="显示或隐藏三维坐标系" title="显示 / 隐藏坐标轴（世界与末端）">
+            <span class="axes-legend-title">坐标系</span>
+            <span class="axis-key is-x"><i aria-hidden="true"></i>X</span>
+            <span class="axis-key is-y"><i aria-hidden="true"></i>Y</span>
+            <span class="axis-key is-z"><i aria-hidden="true"></i>Z</span>
+            <span class="axes-legend-scope">世界 / 末端</span>
+            <span class="axes-switch" aria-hidden="true"><i></i></span>
+          </button>
+          <span class="drag-hint">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11V7.5a1.5 1.5 0 0 1 3 0V11m0 0V6.5a1.5 1.5 0 0 1 3 0V11m0 0V7a1.5 1.5 0 0 1 3 0v5m0-1.5a1.5 1.5 0 0 1 3 0V15c0 3.2-2.4 5.5-5.7 5.5H13c-2 0-3.5-.7-4.7-2.4L5 13.6a1.5 1.5 0 0 1 .3-2.1 1.5 1.5 0 0 1 2.1.4L8 13.5V11Z"/></svg>
+            拖动旋转 · 滚轮缩放
+          </span>
+        </div>
+
+        <div class="transport" aria-label="仿真控制">
+          <button class="transport-button" id="pauseButton" type="button" disabled title="暂停 / 继续 (空格)">
+            <span id="pauseIcon" class="transport-icon" aria-hidden="true"></span>
+            <span id="pauseLabel">暂停</span>
+          </button>
+          <span class="transport-sep" aria-hidden="true"></span>
+          <button class="transport-button" id="resetButton" type="button" disabled title="复位到初始姿态 (R)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.3"/></svg>
+            <span>复位</span>
+          </button>
+        </div>
+
+        <div class="physics-hud" aria-label="物理状态">
+          <span><i>MASS</i><b id="massValue">—</b> kg</span>
+          <span><i>CONTACT</i><b id="contactValue">0</b></span>
+          <span><i>T</i><b id="timeValue">0.00</b> s</span>
+          <span><i>FPS</i><b id="fpsValue">—</b></span>
+        </div>
+
+        <div class="maze-hud" id="mazeHud" hidden>
+          <div class="maze-hud-copy">
+            <div class="stage-eyebrow">
+              <span>TILT MAZE</span>
+              <span aria-hidden="true">/</span>
+              <span class="mono">MUJOCO × THREE.JS</span>
+            </div>
+            <h1>3D 倾斜迷宫</h1>
+            <p class="stage-tagline" id="mazeHudTagline">键盘控制 · 关卡 01</p>
+          </div>
+          <div class="maze-hud-stats">
+            <div><span>用时</span><b class="mono" id="mazeHudTimer">00:00.00</b></div>
+            <div><span>最佳</span><b class="mono" id="mazeHudBest">—</b></div>
+            <div><span>控制</span><b id="mazeHudControl">键盘</b></div>
+          </div>
+        </div>
+
+        <div class="maze-hud-hint" id="mazeHudHint" hidden>WASD / 方向键倾斜平台 · R 重新开始</div>
+
+        <div class="maze-win-layer" id="mazeWinLayer" hidden>
+          <div class="maze-win-card" role="dialog" aria-modal="true" aria-labelledby="mazeWinTitle">
+            <span class="eyebrow">GOAL</span>
+            <h2 id="mazeWinTitle">通关！</h2>
+            <p class="maze-win-time"><span id="mazeWinTime">00:00.00</span></p>
+            <p class="maze-win-meta">最佳纪录 <span id="mazeWinBest">—</span></p>
+            <span class="maze-win-record" id="mazeWinRecord" hidden>新纪录</span>
+            <button class="primary-button" id="mazeWinReplayButton" type="button">再来一局</button>
+          </div>
+        </div>
+
+        <div class="loading-layer" id="loadingLayer">
+          <div class="loading-orbit" aria-hidden="true"><span></span></div>
+          <span class="loading-title" id="loadingTitle">正在连接机械臂</span>
+          <span class="loading-sub" id="loadingSub">MuJoCo · 离屏渲染</span>
+        </div>
+
+        <div class="viewport-error" id="viewportError" hidden>
+          <span class="viewport-error-title">模型加载失败</span>
+          <span class="viewport-error-text" id="viewportErrorText"></span>
+          <button class="small-button" id="retryButton" type="button">重试</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="control-panel panel" aria-label="关节控制">
+      <div class="panel-heading">
+        <div>
+          <span class="eyebrow" id="panelEyebrow">JOINT CONTROL</span>
+          <h2 id="panelTitle">关节控制</h2>
+        </div>
+        <div class="control-heading-right" id="robotHeadingRight">
+          <button class="clear-selection" id="clearSelectionButton" type="button" title="取消选择关节" hidden>取消选择</button>
+          <span class="panel-count" id="controlCount">—</span>
+        </div>
+        <div class="control-heading-right" id="mazeHeadingRight" hidden>
+          <span class="panel-count" id="mazeHeadingMode">键盘</span>
+        </div>
+      </div>
+
+      <div class="controls-scroll" id="controlList">
+        <div class="controls-placeholder">等待模型就绪…</div>
+      </div>
+
+      <div class="controls-scroll maze-panel" id="mazePanel" hidden>
+        <div class="maze-panel-block">
+          <span class="eyebrow">MAZE CONTROL</span>
+          <h3>倾斜平台</h3>
+          <p>WASD / 方向键倾斜平台，把小球滚进绿色光环；<b>R</b> 重新开始。默认使用键盘，连接手机并识别到 IMU 后会自动切换到手机体感控制。</p>
+        </div>
+        <div class="maze-mode-card">
+          <div class="maze-mode-card-head">
+            <span>当前控制方式</span>
+            <b id="mazeModeLabel">键盘</b>
+          </div>
+          <p id="mazeModeDetail">默认键盘控制。连接手机并在 asMagic 中开启 IMU Sensors 后，自动切换为手机体感。</p>
+        </div>
+        <div class="maze-settings">
+          <label class="field-label" for="mazeGrip">手机握持方式</label>
+          <select class="text-input" id="mazeGrip">
+            <option value="portrait">竖屏</option>
+            <option value="landscape-left">横屏 · 顶左</option>
+            <option value="landscape-right">横屏 · 顶右</option>
+          </select>
+          <div class="maze-invert-row">
+            <label class="check-line"><input id="mazeInvertX" type="checkbox"><span>左右反转</span></label>
+            <label class="check-line"><input id="mazeInvertY" type="checkbox"><span>前后反转</span></label>
+          </div>
+        </div>
+        <div class="maze-actions">
+          <button class="secondary-button" id="mazeRestartButton" type="button">重新开始 (R)</button>
+          <button class="secondary-button" id="mazeRecenterButton" type="button">重新对中手机</button>
+          <button class="secondary-button" id="mazeOpenTeleopButton" type="button">连接手机 / IMU</button>
+          <button class="secondary-button" id="mazeBackButton" type="button">切换回机械臂</button>
+        </div>
+        <p class="maze-best-line">最佳纪录：<b id="mazeBestPanel">—</b> · 手机数据在下方「手机传感器」实时显示</p>
+      </div>
+
+      <section class="sensor-panel" id="sensorPanel" aria-label="手机传感器实时数据">
+        <div class="sensor-head">
+          <div>
+            <span class="eyebrow">PHONE SENSORS</span>
+            <h3>手机传感器</h3>
+          </div>
+          <div class="sensor-head-right">
+            <span class="sensor-chip" id="sensorArChip" data-state="idle"><i aria-hidden="true"></i>AR</span>
+            <span class="sensor-chip" id="sensorImuChip" data-state="idle"><i aria-hidden="true"></i>IMU</span>
+            <button class="sensor-toggle" id="sensorToggle" type="button" aria-expanded="true" title="收起手机传感器">收起</button>
+          </div>
+        </div>
+        <div class="sensor-body" id="sensorBody">
+          <div class="sensor-columns">
+            <div class="sensor-column">
+              <div class="sensor-column-title">AR Pose</div>
+              <div class="sensor-row"><span>POS</span><b id="sensorArPos">—</b></div>
+              <div class="sensor-row"><span>VEL</span><b id="sensorArVel">—</b></div>
+              <div class="sensor-row"><span>RPY</span><b id="sensorArRpy">—</b></div>
+              <div class="sensor-row"><span>SPD</span><b id="sensorArSpeed">—</b></div>
+              <div class="sensor-row"><span>FRM</span><b id="sensorArFrame">—</b></div>
+            </div>
+            <div class="sensor-column">
+              <div class="sensor-column-title">IMU <span>x / y / z</span></div>
+              <div class="sensor-row"><span>ACC</span><b id="sensorImuAccel">—</b></div>
+              <div class="sensor-row"><span>GYR</span><b id="sensorImuGyro">—</b></div>
+              <div class="sensor-row"><span>GRA</span><b id="sensorImuGravity">—</b></div>
+              <div class="sensor-row"><span>MAG</span><b id="sensorImuMag">—</b></div>
+              <div class="sensor-row"><span>UA</span><b id="sensorImuUserAccel">—</b></div>
+            </div>
+          </div>
+          <div class="sensor-chart">
+            <div class="sensor-chart-head">
+              <span class="sensor-column-title">实时曲线</span>
+              <select class="sensor-chart-select" id="sensorChartMode" aria-label="选择手机传感器实时曲线">
+                <option value="accel">加速度 (m/s²)</option>
+                <option value="gyro">陀螺仪 (rad/s)</option>
+                <option value="gravity">重力 (m/s²)</option>
+                <option value="mag">磁力计</option>
+                <option value="user_accel">用户加速度 (m/s²)</option>
+                <option value="ar_vel">AR 速度 (m/s)</option>
+              </select>
+            </div>
+            <div class="sensor-chart-wrap">
+              <canvas id="sensorChart" aria-label="手机传感器实时曲线"></canvas>
+              <span class="sensor-chart-empty" id="sensorChartEmpty">等待数据</span>
+            </div>
+            <div class="sensor-chart-legend" aria-hidden="true">
+              <span class="is-x"><i></i>X</span>
+              <span class="is-y"><i></i>Y</span>
+              <span class="is-z"><i></i>Z</span>
+              <span class="sensor-chart-note" id="sensorChartNote">最近 8 秒</span>
+            </div>
+          </div>
+          <div class="sensor-foot">
+            <span id="sensorHint">在「遥操作」中连接手机后实时显示 IMU / AR 数据。</span>
+            <button class="link-button" id="sensorConnectButton" type="button">打开遥操作</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="telemetry" id="robotTelemetry">
+        <div class="telemetry-head">
+          <div>
+            <span class="eyebrow">ARM COORDINATES</span>
+            <h3>手臂坐标</h3>
+          </div>
+          <button class="link-button" id="footerCoordButton" type="button">关节坐标 <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="ee-grid">
+          <div><span class="axis axis-x">X</span><b id="eeX">—</b><small>m</small></div>
+          <div><span class="axis axis-y">Y</span><b id="eeY">—</b><small>m</small></div>
+          <div><span class="axis axis-z">Z</span><b id="eeZ">—</b><small>m</small></div>
+        </div>
+        <div class="rpy-line">
+          <span>姿态 RPY</span>
+          <b class="mono" id="eeRpy">—</b>
+        </div>
+        <div class="telemetry-foot">
+          <span class="model-source" id="modelSource">—</span>
+          <span class="model-license" id="modelLicense">—</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="drawer-layer" id="drawerLayer" hidden>
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="工具面板">
+      <header class="drawer-head">
+        <div class="drawer-tabs" role="tablist" aria-label="工具">
+          <button class="drawer-tab" type="button" role="tab" data-tab="poses" aria-selected="false">姿态库</button>
+          <button class="drawer-tab" type="button" role="tab" data-tab="teleop" aria-selected="false">遥操作</button>
+          <button class="drawer-tab" type="button" role="tab" data-tab="coords" aria-selected="false">坐标</button>
+        </div>
+        <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="drawer-body">
+        <section class="drawer-panel" id="panel-poses" data-panel="poses" hidden>
+          <span class="eyebrow">POSE LIBRARY</span>
+          <h2 id="drawerTitle">姿态管理</h2>
+          <p class="panel-lead">保存当前全部关节与夹爪的位置，命名后一键恢复。</p>
+          <form class="pose-form" id="poseForm">
+            <input class="text-input" id="poseName" type="text" maxlength="32" placeholder="输入姿态名称，例如：抓取准备" autocomplete="off">
+            <button class="primary-button" type="submit" id="savePoseButton">保存当前姿态</button>
+          </form>
+          <div class="pose-list" id="poseList"></div>
+        </section>
+
+        <section class="drawer-panel" id="panel-teleop" data-panel="teleop" hidden>
+          <span class="eyebrow">TELEOPERATION</span>
+          <h2>手机与手势遥操作</h2>
+          <p class="panel-lead">一个连接入口接入 AR Pose、手部与 IMU：AR Pose 驱动机械臂末端，手部关节驱动夹爪 / 灵巧手，IMU 用于右侧传感器面板和 3D 迷宫体感。检测到对应数据后自动开始，不需要再点击「启用」。</p>
+
+          <form class="phone-connect" id="teleopForm">
+            <label class="field-label" for="teleopIp">iPhone 地址</label>
+            <div class="phone-connect-row">
+              <input class="text-input mono-input" id="teleopIp" type="text" placeholder="192.168.1.100 或 usb" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button class="primary-button" id="teleopConnectButton" type="submit">连接</button>
+            </div>
+          </form>
+          <p class="phone-help">iPhone 打开 asMagic → Stream → Camera + AR（或 Face and Hand Tracking），在 Send settings 同时开启 <b>AR Data</b>、<b>手部 / Hands</b> 与 <b>IMU Sensors</b> 输出并开始推流。AR / 手部 / IMU 会在这个地址上一次连好；右侧「手机传感器」会实时显示 IMU 与 AR 数据，连接 IMU 后 3D 迷宫也会自动切换成手机体感控制。</p>
+          <label class="check-line teleop-auto-line">
+            <input id="teleopAutoToggle" type="checkbox" checked>
+            <span>自动接管：检测到 AR / 手部数据立即开始（无需点击启动）</span>
+          </label>
+          <p class="teleop-mode-warning" id="teleopModeWarning" hidden>当前为演示模式：连接使用合成 AR / 手部数据，真实 iPhone 输入不会生效。请用不带 <code>--demo</code> 的方式启动服务。</p>
+          <p class="phone-help">本控制台的输入端是 AR Pose、Hand 与 IMU：AR Pose 驱动机械臂，Hand 驱动夹爪 / 灵巧手，IMU 实时显示在右侧传感器面板并驱动 3D 迷宫体感，不参与手臂 IK。</p>
+
+          <div class="drawer-divider"></div>
+
+          <div class="teleop-section" id="teleop-ar-section">
+            <div class="teleop-section-head">
+              <h3>AR Pose → 机械臂</h3>
+              <span class="auto-badge">自动接管</span>
+            </div>
+            <div class="phone-status" id="phoneStatus">
+              <i aria-hidden="true"></i>
+              <span id="phoneStatusText">尚未连接手机</span>
+            </div>
+            <p class="phone-help">坐标预设保持 <b>Y up / Original</b> 并关闭自定义轴调整。自动接管时以当前手机姿态和末端姿态为起点；下方可切换运动坐标系，切换后会自动重新基准，不会跳变。</p>
+
+            <div class="phone-pose-card" aria-live="off">
+              <div class="phone-pose-card-head">
+                <span>遥操作反馈</span>
+                <span class="mono" id="phonePoseSource">—</span>
+              </div>
+              <div class="phone-pose-grid">
+                <div><span>手机位移</span><b class="mono" id="phoneDelta">—</b></div>
+                <div><span>末端目标</span><b class="mono" id="phoneTargetPose">—</b></div>
+              </div>
+            </div>
+
+            <div class="phone-frame-field">
+              <label class="field-label" for="phoneFrame">运动坐标系</label>
+              <select class="text-input" id="phoneFrame">
+                <option value="camera">相机初始视角</option>
+                <option value="base">机械臂基座 / 世界（Z 向上）</option>
+                <option value="tool">末端工具（接管/切换时）</option>
+              </select>
+              <p class="phone-help" id="phoneFrameHint">以网站初始相机视角为参考：手机右 / 上 / 后对应画面右 / 上 / 后。</p>
+            </div>
+
+            <div class="phone-settings">
+              <label class="slider-label" for="phoneScale">
+                <span>位移增益</span>
+                <output id="phoneScaleValue">100%</output>
+              </label>
+              <input class="simple-slider" id="phoneScale" type="range" min="0.2" max="2" step="0.05" value="1">
+              <label class="check-line">
+                <input id="phoneFollowOrientation" type="checkbox" checked>
+                <span>姿态跟随（6 轴手臂）</span>
+              </label>
+            </div>
+
+            <p class="phone-note" id="phoneNote">连接后检测到 AR Pose 会自动接管手臂。</p>
+            <p class="phone-demo-hint" id="phoneDemoHint" hidden>演示模式：← → 左右 · ↑ ↓ 上下 · W / S 前后 · Q / E 旋转手机。</p>
+          </div>
+
+          <div class="drawer-divider"></div>
+
+          <div class="teleop-section" id="teleop-hand-section">
+            <div class="teleop-section-head">
+              <h3>Hand → 夹爪 / 灵巧手</h3>
+              <span class="auto-badge">自动接管</span>
+            </div>
+            <div class="hand-capability">
+              <span>当前末端</span>
+              <b id="handModelKind">—</b>
+            </div>
+            <div class="phone-status" id="handStatus">
+              <i aria-hidden="true"></i>
+              <span id="handStatusText">尚未连接手机</span>
+            </div>
+            <p class="phone-help">手部使用独立的 21 关节 2D 通道：只开启 AR Data 不会产生手部帧，必须在 Send settings 中开启 <b>Hands / Hand Tracking</b> 输出。手部数据不含深度，只驱动夹爪开合或 Leap Hand 手指，不驱动机械臂位置。</p>
+
+            <div class="hand-preview">
+              <canvas id="handCanvas" width="640" height="480" aria-label="手部 21 关节预览"></canvas>
+              <div class="hand-preview-foot">
+                <span class="hand-legend"><i class="left"></i>左手</span>
+                <span class="hand-legend"><i class="right"></i>右手</span>
+                <span class="mono" id="handFrameInfo">—</span>
+              </div>
+            </div>
+
+            <div class="hand-readout">
+              <div><span>手部识别</span><b id="handDetect">—</b></div>
+              <div><span>所选手</span><b id="handActiveSide">—</b></div>
+              <div><span>开合度</span><b id="handOpenness">—</b></div>
+              <div><span>驱动目标</span><b id="handOutput">—</b></div>
+            </div>
+
+            <div class="hand-settings">
+              <label class="field-label" for="handSideSelect">使用哪只手</label>
+              <select class="text-input" id="handSideSelect">
+                <option value="auto">自动 · 优先匹配机械手一侧（夹爪优先右手）</option>
+                <option value="left">左手</option>
+                <option value="right">右手</option>
+              </select>
+            </div>
+
+            <p class="phone-note" id="handNote">连接后检测到手部数据会自动开始控制末端。</p>
+            <p class="phone-demo-hint" id="handDemoHint" hidden>演示模式：拖动下方滑块模拟张开 / 握拳；两个虚拟手会同步动作。</p>
+            <div class="hand-demo" id="handDemoRow" hidden>
+              <label class="slider-label" for="handDemoGrip">
+                <span>模拟手势</span>
+                <output id="handDemoGripValue">张开</output>
+              </label>
+              <input class="simple-slider" id="handDemoGrip" type="range" min="0" max="1" step="0.01" value="0">
+            </div>
+          </div>
+        </section>
+
+        <section class="drawer-panel" id="panel-coords" data-panel="coords" hidden>
+          <span class="eyebrow">TELEMETRY</span>
+          <h2>手臂与关节坐标</h2>
+          <p class="panel-lead">末端中心使用 MuJoCo 正向运动学计算；关节坐标为执行器实际值。</p>
+
+          <div class="coord-block">
+            <div class="coord-block-head">
+              <span>末端中心</span>
+              <span class="mono" id="coordFrame">世界坐标系</span>
+            </div>
+            <div class="coord-grid">
+              <div><span class="axis axis-x">X</span><b id="coordX">—</b><small>m</small></div>
+              <div><span class="axis axis-y">Y</span><b id="coordY">—</b><small>m</small></div>
+              <div><span class="axis axis-z">Z</span><b id="coordZ">—</b><small>m</small></div>
+            </div>
+            <div class="coord-grid rpy-grid">
+              <div><span class="axis">R</span><b id="coordR">—</b><small>°</small></div>
+              <div><span class="axis">P</span><b id="coordP">—</b><small>°</small></div>
+              <div><span class="axis">Y</span><b id="coordY2">—</b><small>°</small></div>
+            </div>
+          </div>
+
+          <div class="physics-cards">
+            <div><span>仿真质量</span><b class="mono"><span id="coordMass">—</span> kg</b></div>
+            <div><span>接触点数</span><b class="mono" id="coordContacts">0</b></div>
+            <div><span>仿真时间</span><b class="mono"><span id="coordTime">0.00</span> s</b></div>
+            <div><span>选中执行器</span><b class="mono"><span id="coordForce">—</span> <span id="coordForceUnit"></span></b></div>
+          </div>
+
+          <div class="coord-table-wrap">
+            <div class="coord-table-head">
+              <span>关节坐标</span>
+              <span class="mono" id="coordSelected">未选择</span>
+            </div>
+            <table class="coord-table">
+              <thead><tr><th>关节</th><th>实际角度</th><th>弧度</th></tr></thead>
+              <tbody id="coordTableBody"></tbody>
+            </table>
+          </div>
+          <p class="coord-hint">点击表格中的关节可以同时在右侧选中并高亮对应部件。</p>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/static/robot.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "asmagic-tilt-maze",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/physics.test.mjs && node tests/phone.test.mjs && node tests/solvability.test.mjs",
+    "test:e2e": "node tests/e2e.test.mjs"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "4.2.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.0",
+    "puppeteer-core": "24.24.0"
+  }
+}

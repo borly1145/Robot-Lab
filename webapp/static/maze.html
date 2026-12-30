@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050912">
+  <title>Tilt Maze · 体感滚球迷宫</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/maze.css">
+</head>
+<body class="maze-page">
+  <div class="maze-ambient" aria-hidden="true">
+    <span class="ambient-orb orb-a"></span>
+    <span class="ambient-orb orb-b"></span>
+    <span class="ambient-orb orb-c"></span>
+    <span class="ambient-grid"></span>
+  </div>
+
+  <canvas id="scene" class="scene-canvas" tabindex="-1" aria-label="3D 倾斜迷宫游戏画面"></canvas>
+
+  <header class="topbar" aria-label="游戏状态">
+    <button class="brand-button" id="brandButton" type="button" title="打开菜单 / 更换控制" aria-label="打开菜单">
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <rect x="4.5" y="4.5" width="39" height="39" rx="13" stroke="currentColor" stroke-opacity=".32"/>
+          <path d="M14 34V15h8.5v7.5H30V27h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="14" cy="34" r="2.7" fill="#65d9ff"/>
+          <circle cx="34" cy="27" r="2.7" fill="#ffb347"/>
+        </svg>
+      </span>
+      <span class="brand-copy">
+        <span class="brand-title">TILT MAZE</span>
+        <span class="brand-sub">MUJOCO × THREE.JS × ASMAGIC</span>
+      </span>
+    </button>
+
+    <div class="topbar-right">
+      <div class="hud-chip level-chip">
+        <span class="chip-label">关卡</span>
+        <span class="chip-value" id="levelChip">01</span>
+      </div>
+      <div class="hud-chip timer-chip">
+        <span class="chip-label">用时</span>
+        <span class="chip-value timer-value" id="timerDisplay">00:00.00</span>
+      </div>
+      <div class="hud-chip mode-chip" id="modeChipWrap">
+        <span class="mode-dot" id="modeDot"></span>
+        <span id="modeChip">未选择控制</span>
+      </div>
+      <button class="icon-button menu-button" id="menuButton" type="button" title="菜单 / 更换控制" aria-label="菜单 / 更换控制">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10"/>
+          <circle cx="16" cy="7" r="2"/>
+          <circle cx="8" cy="17" r="2"/>
+        </svg>
+        <span class="button-label">菜单</span>
+      </button>
+      <button class="action-button restart-button" id="restartButton" type="button" title="重新开始 (R)" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 6.3"/>
+          <path d="M20 4.5V11h-6.3"/>
+        </svg>
+        <span>重新开始</span>
+        <kbd>R</kbd>
+      </button>
+    </div>
+  </header>
+
+  <aside class="legend-card" id="legendCard" aria-label="场景图例" hidden>
+    <div class="legend-heading">场景图例</div>
+    <div class="legend-row">
+      <span class="legend-swatch swatch-solid" aria-hidden="true"></span>
+      <span><strong>普通墙</strong><small>稳定碰撞</small></span>
+    </div>
+    <div class="legend-row">
+      <span class="legend-swatch swatch-bouncy" aria-hidden="true"></span>
+      <span><strong>弹性墙</strong><small>碰撞回弹</small></span>
+    </div>
+    <div class="legend-row">
+      <span class="legend-swatch swatch-goal" aria-hidden="true"></span>
+      <span><strong>终点</strong><small>滚入光环</small></span>
+    </div>
+  </aside>
+
+  <div class="hint-bar" id="hintBar" aria-live="polite" hidden></div>
+
+  <!-- Start / pause / mode menu ------------------------------------------------>
+  <div class="modal-layer" id="menuLayer" hidden>
+    <div class="menu-card" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+      <div class="menu-topline">
+        <span class="eyebrow">ASMAGIC × MUJOCO × THREE.JS</span>
+        <span class="demo-flag" id="menuDemoFlag" hidden>DEMO 演示模式</span>
+      </div>
+
+      <div class="menu-hero">
+        <span class="hero-ball" aria-hidden="true"></span>
+        <div class="hero-copy">
+          <h1 id="menuTitle">Tilt Maze</h1>
+          <p class="menu-title-cn">倾斜迷宫</p>
+        </div>
+        <p class="menu-lead">倾斜平台，让小球绕过障碍，滚进终点的光环。</p>
+      </div>
+
+      <div class="menu-best" id="menuBest">最佳纪录 · 尚未通关</div>
+      <button class="continue-button" id="continueButton" type="button" hidden>
+        <span>继续当前对局</span>
+        <span class="continue-meta" id="continueTime">00:00.00</span>
+        <span aria-hidden="true">→</span>
+      </button>
+      <button class="recalibrate-button" id="recalibrateButton" type="button" hidden>重新校准手机（会结束本局）</button>
+
+      <div class="mode-grid" id="modeGrid">
+        <button class="mode-card" id="keyboardModeButton" type="button">
+          <span class="mode-icon mode-icon-keyboard" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+              <rect x="4" y="8" width="24" height="16" rx="4"/>
+              <path d="M9 13h1M13.5 13h1M18 13h1M22.5 13h1M9 18h2M14 18h1M18 18h1M22 18h2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="mode-copy">
+            <span class="mode-tag">先验证手感</span>
+            <span class="mode-title">键盘试玩</span>
+            <span class="mode-desc">WASD / 方向键倾斜平台，先用键盘测试小球滚动。</span>
+          </span>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button class="mode-card mode-card-phone" id="phoneModeButton" type="button">
+          <span class="phone-badge" id="phoneDemoBadge" hidden>演示可用</span>
+          <span class="mode-icon mode-icon-phone" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+              <rect x="8" y="3.5" width="16" height="25" rx="4"/>
+              <path d="M14 7h4" stroke-linecap="round"/>
+              <path d="M12 22.5c1.8-2.2 2.6-3.3 4-5.4 1.4 1.6 2.3 2.5 4 3.5" stroke-linecap="round"/>
+              <circle cx="16" cy="25" r=".7" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span class="mode-copy">
+            <span class="mode-tag">iPhone · asMagic IMU</span>
+            <span class="mode-title">手机体感</span>
+            <span class="mode-desc">把手机平放校准，再像拿手柄一样横屏握持，倾斜控制平台。</span>
+          </span>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+
+      <div class="phone-setup" id="phoneSetup" hidden>
+        <button class="back-link" id="phoneBackButton" type="button">← 返回模式选择</button>
+        <h2>连接 asMagic 手机</h2>
+        <p class="phone-setup-copy">在 iPhone 上打开 asMagic，选择 Stream → Camera + AR，并在 Send settings 中开启 IMU Sensors。手机与电脑保持同一 Wi-Fi，或使用 USB 直连。</p>
+        <form id="ipForm" novalidate>
+          <label for="ipInput">iPhone 地址</label>
+          <div class="ip-field">
+            <input id="ipInput" name="ip" type="text" placeholder="192.168.1.100"
+                   autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="ipHelp connectError">
+            <button class="connect-button" id="connectButton" type="submit">连接</button>
+          </div>
+          <p class="form-help" id="ipHelp">同一 Wi-Fi 下填写 IPv4 地址；USB 直连填写 <code>usb</code>。</p>
+          <p class="form-status" id="connectStatus" role="status" aria-live="polite"></p>
+          <p class="form-error" id="connectError" role="alert"></p>
+        </form>
+      </div>
+
+      <div class="menu-foot" id="menuFoot">
+        <span><kbd>R</kbd> 重新开始</span>
+        <span><kbd>Esc</kbd> 打开 / 继续对局</span>
+        <span>需要 iPhone 与 asMagic App</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calibration flow --------------------------------------------------------->
+  <div class="modal-layer" id="calibrationLayer" hidden>
+    <div class="calibration-card" role="dialog" aria-modal="true" aria-labelledby="calTitle">
+      <div class="cal-top">
+        <div class="step-rail" id="stepRail" aria-label="校准步骤">
+          <div class="step is-active" data-step="1"><span>1</span><em>平放校准</em></div>
+          <div class="step" data-step="2"><span>2</span><em>拿起对中</em></div>
+          <div class="step" data-step="3"><span>3</span><em>开始游戏</em></div>
+        </div>
+        <button class="text-button" id="calCancelButton" type="button">取消</button>
+      </div>
+
+      <section class="cal-stage" id="calStage1">
+        <div class="device-table" aria-hidden="true">
+          <div class="table-ripple"></div>
+          <div class="table-surface"></div>
+          <div class="device-phone"><div class="device-screen"><span class="device-notch"></span><span class="device-dot"></span></div></div>
+        </div>
+        <h2 id="calTitle">把手机平放在桌面</h2>
+        <p class="cal-copy">手机竖屏或横屏、屏幕朝上，平放在桌面并保持静止。系统会记录此刻的水平基准，确认设备确实已经放平。</p>
+        <div class="sensor-readout">
+          <div class="sensor-cell"><span>当前倾角</span><strong id="flatAngle">—</strong></div>
+          <div class="sensor-cell"><span>稳定度</span><strong id="flatStability">—</strong></div>
+        </div>
+        <div class="flat-gauge" aria-hidden="true"><div class="flat-gauge-fill" id="flatGaugeFill"></div><span class="flat-gauge-mark"></span></div>
+        <p class="cal-hint" id="calHint">等待手机 IMU 数据…</p>
+        <button class="primary-button" id="calibrateButton" type="button" disabled>开始校准</button>
+        <div class="capture-bar" id="captureBar" hidden><span id="captureBarFill"></span></div>
+        <p class="cal-error" id="calError" role="alert"></p>
+      </section>
+
+      <section class="cal-stage" id="calStage2" hidden>
+        <div class="device-table device-table-lift" aria-hidden="true">
+          <div class="table-ripple"></div>
+          <div class="table-surface"></div>
+          <div class="device-phone"><div class="device-screen"><span class="device-notch"></span><span class="device-dot"></span></div></div>
+        </div>
+        <h2 id="calTitle2">校准完成，请拿起手机</h2>
+        <p class="cal-copy" id="calCopy2">拿起手机，像拿手柄一样握稳，再轻轻倾斜一下。系统会自动记录握持基准并开始倒计时。</p>
+        <div class="sensor-readout">
+          <div class="sensor-cell"><span>相对水平倾角</span><strong id="liftAngle">0.0°</strong></div>
+          <div class="sensor-cell"><span>平放基准</span><strong>已记录</strong></div>
+        </div>
+        <div class="pickup-bar"><span class="pickup-dot"></span><span id="pickupLabel">正在等待拿起…</span></div>
+        <p class="cal-error" id="calError2" role="alert"></p>
+        <p class="demo-note" id="demoLiftNote" hidden>演示模式：正在模拟拿起手机，无需真实设备。</p>
+      </section>
+
+      <section class="cal-stage" id="calStage3" hidden>
+        <div class="countdown-kicker" id="calTitle3">握持已对中 · 即将开始</div>
+        <div class="countdown-number" id="countdownNumber">3</div>
+        <p class="cal-copy">保持现在的握持姿势，拿稳手机。倒计时结束后开始计时。</p>
+      </section>
+
+      <div class="cal-footer">
+        <div class="grip-row">
+          <span class="footer-label">握持方式</span>
+          <div class="grip-options" id="gripOptions" role="group" aria-label="手机握持方式">
+            <button class="grip-option" type="button" data-grip="portrait" aria-pressed="false">竖屏</button>
+            <button class="grip-option" type="button" data-grip="landscape-left" aria-pressed="false">横屏 · 顶左</button>
+            <button class="grip-option" type="button" data-grip="landscape-right" aria-pressed="false">横屏 · 顶右</button>
+          </div>
+          <span class="cal-demo-label" id="calDemoLabel" hidden>DEMO · 模拟 IMU</span>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle"><input type="checkbox" id="invertX"><span>左右反转</span></label>
+          <label class="toggle"><input type="checkbox" id="invertY"><span>前后反转</span></label>
+          <span class="grip-help" id="gripHelp">横屏握持 · 手机顶部朝左</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win ---------------------------------------------------------------------->
+  <div class="modal-layer win-layer" id="winLayer" hidden>
+    <div class="win-card" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <div class="win-burst" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="win-icon" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity=".28" stroke-width="2"/>
+          <path d="M19 33.5 28 42l17-20" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span class="eyebrow">LEVEL CLEAR</span>
+      <h2 id="winTitle">抵达终点</h2>
+      <p class="win-sub">漂亮！小球已经滚入目标光环。</p>
+      <div class="win-stats">
+        <div><span>本局用时</span><strong id="winTime">00:00.00</strong></div>
+        <div><span>最佳纪录</span><strong id="winBest">00:00.00</strong></div>
+      </div>
+      <div class="win-record" id="winRecord" hidden>NEW RECORD · 新纪录</div>
+      <div class="win-actions">
+        <button class="primary-button" id="winReplayButton" type="button">再来一局 <kbd>R</kbd></button>
+        <button class="secondary-button" id="winModeButton" type="button">更换控制</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
+
+  <!-- Loading ------------------------------------------------------------------>
+  <div class="loading-layer" id="loadingLayer" role="status" aria-live="polite">
+    <div class="loading-inner">
+      <div class="loading-orbit" aria-hidden="true">
+        <span class="orbit-ball"></span>
+        <svg viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="48" stroke="currentColor" stroke-opacity=".14" stroke-width="1.5"/>
+          <circle cx="60" cy="60" r="34" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="5 7" stroke-width="1.5"/>
+          <path d="M36 82V43h20v17h19v9h9" stroke="currentColor" stroke-opacity=".5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="loading-kicker">MUJOCO × THREE.JS</div>
+      <h1>正在搭建迷宫</h1>
+      <p class="loading-text" id="loadingText">加载 MuJoCo WASM 物理引擎…</p>
+      <div class="loading-bar"><span></span></div>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript-note">这个 3D 迷宫需要启用 JavaScript。</div>
+  </noscript>
+
+  <script type="module" src="/static/maze/game.js"></script>
+</body>
+</html>

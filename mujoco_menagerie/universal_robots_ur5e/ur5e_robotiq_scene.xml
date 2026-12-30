@@ -1,0 +1,21 @@
+<mujoco model="UR5e + Robotiq 2F-85 v4 · console">
+  <include file="ur5e_robotiq.xml"/>
+
+  <visual>
+    <global offwidth="1280" offheight="960" azimuth="135" elevation="-18"/>
+    <quality shadowsize="2048"/>
+    <headlight diffuse="0.74 0.80 0.90" ambient="0.24 0.27 0.33" specular="0.10 0.10 0.10"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.018 0.032 0.060" rgb2="0.004 0.007 0.014" width="512" height="3072"/>
+    <texture type="2d" name="studio_floor" builtin="checker" mark="edge" rgb1="0.075 0.11 0.16" rgb2="0.04 0.06 0.095" markrgb="0.17 0.25 0.35" width="300" height="300"/>
+    <material name="studio_floor" texture="studio_floor" texuniform="true" texrepeat="9 9" reflectance="0.03"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 -0.4 2.4" dir="0 0 -1" directional="true" diffuse="0.55 0.60 0.70"/>
+    <light pos="1.6 1.3 2.0" dir="-1 -1 -0.8" directional="true" diffuse="0.28 0.40 0.55"/>
+    <geom name="studio_floor" type="cylinder" size="1.8 0.025" pos="0 0 -0.025" material="studio_floor"/>
+  </worldbody>
+</mujoco>
